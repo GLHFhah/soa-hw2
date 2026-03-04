@@ -1,0 +1,420 @@
+openapi: 3.0.3
+info:
+  title: Marketplace API
+  description: API for marketplace product management with contract-based error handling and validation
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+paths:
+  /products:
+    post:
+      summary: Create a new product
+      operationId: createProduct
+      tags:
+        - products
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductCreate'
+      responses:
+        '201':
+          description: Product created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error_code: "VALIDATION_ERROR"
+                message: "Validation failed"
+                details:
+                  fields:
+                    - field: "price"
+                      violation: "must be greater than 0"
+                    - field: "name"
+                      violation: "length must be between 1 and 255"
+    
+    get:
+      summary: Get list of products with pagination and filtering
+      operationId: listProducts
+      tags:
+        - products
+      parameters:
+        - name: page
+          in: query
+          description: Page number (starting from 0)
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          description: Page size
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          description: Filter by product status
+          required: false
+          schema:
+            $ref: '#/components/schemas/ProductStatus'
+        - name: category
+          in: query
+          description: Filter by category (exact match)
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of products
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductListResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error_code: "VALIDATION_ERROR"
+                message: "Invalid query parameters"
+
+  /products/{id}:
+    get:
+      summary: Get product by ID
+      operationId: getProduct
+      tags:
+        - products
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Product ID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Product details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '404':
+          description: Product not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error_code: "PRODUCT_NOT_FOUND"
+                message: "Product not found"
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error_code: "VALIDATION_ERROR"
+                message: "Invalid product ID format"
+    
+    put:
+      summary: Update product
+      operationId: updateProduct
+      tags:
+        - products
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Product ID
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductUpdate'
+      responses:
+        '200':
+          description: Product updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error_code: "VALIDATION_ERROR"
+                message: "Validation failed"
+                details:
+                  fields:
+                    - field: "name"
+                      violation: "must not be empty"
+        '404':
+          description: Product not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error_code: "PRODUCT_NOT_FOUND"
+                message: "Product not found"
+    
+    delete:
+      summary: Soft delete product (archive)
+      operationId: deleteProduct
+      tags:
+        - products
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Product ID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Product archived successfully
+        '404':
+          description: Product not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error_code: "PRODUCT_NOT_FOUND"
+                message: "Product not found"
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error_code: "VALIDATION_ERROR"
+                message: "Invalid product ID format"
+
+components:
+  schemas:
+    ProductStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - INACTIVE
+        - ARCHIVED
+      description: Product status
+
+    ProductCreate:
+      type: object
+      required:
+        - name
+        - price
+        - stock
+        - category
+        - status
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: "Laptop"
+          description: Product name
+        description:
+          type: string
+          maxLength: 4000
+          nullable: true
+          example: "High-performance laptop"
+          description: Product description
+        price:
+          type: number
+          format: decimal
+          minimum: 0.01
+          exclusiveMinimum: true
+          example: 999.99
+          description: Product price (must be greater than 0)
+        stock:
+          type: integer
+          minimum: 0
+          example: 50
+          description: Stock quantity (must be >= 0)
+        category:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: "Electronics"
+          description: Product category
+        status:
+          $ref: '#/components/schemas/ProductStatus'
+
+    ProductUpdate:
+      type: object
+      required:
+        - name
+        - price
+        - stock
+        - category
+        - status
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: "Updated Laptop"
+          description: Product name
+        description:
+          type: string
+          maxLength: 4000
+          nullable: true
+          example: "Updated description"
+          description: Product description
+        price:
+          type: number
+          format: decimal
+          minimum: 0.01
+          exclusiveMinimum: true
+          example: 899.99
+          description: Product price (must be greater than 0)
+        stock:
+          type: integer
+          minimum: 0
+          example: 45
+          description: Stock quantity (must be >= 0)
+        category:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: "Electronics"
+          description: Product category
+        status:
+          $ref: '#/components/schemas/ProductStatus'
+
+    ProductResponse:
+      type: object
+      required:
+        - id
+        - name
+        - price
+        - stock
+        - category
+        - status
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+          description: Product ID
+        name:
+          type: string
+          example: "Laptop"
+          description: Product name
+        description:
+          type: string
+          nullable: true
+          example: "High-performance laptop"
+          description: Product description
+        price:
+          type: number
+          format: decimal
+          example: 999.99
+          description: Product price
+        stock:
+          type: integer
+          example: 50
+          description: Stock quantity
+        category:
+          type: string
+          example: "Electronics"
+          description: Product category
+        status:
+          $ref: '#/components/schemas/ProductStatus'
+        created_at:
+          type: string
+          format: date-time
+          example: "2024-01-15T10:30:00Z"
+          description: Creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          example: "2024-01-15T10:30:00Z"
+          description: Last update timestamp
+
+    ProductListResponse:
+      type: object
+      required:
+        - items
+        - total_elements
+        - page
+        - size
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductResponse'
+          description: List of products
+        total_elements:
+          type: integer
+          example: 100
+          description: Total number of products matching the filter
+        page:
+          type: integer
+          example: 0
+          description: Current page number
+        size:
+          type: integer
+          example: 20
+          description: Page size
+
+    ErrorResponse:
+      type: object
+      required:
+        - error_code
+        - message
+      properties:
+        error_code:
+          type: string
+          enum:
+            - PRODUCT_NOT_FOUND
+            - PRODUCT_INACTIVE
+            - VALIDATION_ERROR
+          example: "VALIDATION_ERROR"
+          description: Machine-readable error code
+        message:
+          type: string
+          example: "Validation failed"
+          description: Human-readable error message
+        details:
+          type: object
+          nullable: true
+          additionalProperties: true
+          example:
+            fields:
+              - field: "price"
+                violation: "must be greater than 0"
+          description: Additional error details
